@@ -118,9 +118,12 @@ Laporan lengkap projek ini (Bab I–V, daftar pustaka) tersedia di:
 
 | Nama | NIM |
 |---|---|
-| `<Nama Anggota 1>` | `<NIM>` |
-| `<Nama Anggota 2>` | `<NIM>` |
-| `<Nama Anggota 3>` | `<NIM>` |
+| `Faris Syahrul Muhammad` | `L0124053` |
+| `Ihsan Restu Adi` | `L0124058` |
+| `Raditya Adi Pradana` | `L0124070` |
+| `Resyad Agung Wicaksono` | `L0124072` |
+| `Syaikhasril Maulana Firdaus` | `L0124077` |
+
 
 ## Referensi Utama
 
