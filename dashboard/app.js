@@ -1,6 +1,9 @@
 (() => {
   let rules = [];
   let allItems = [];
+  let benchmarkData = [];
+  let benchmarkMeta = null;
+  let benchmarkSource = "";
   let activeCategory = "all";
   const cart = new Set();
 
@@ -19,17 +22,6 @@
     savory: "Makanan Gurih",
     other: "Menu Lain",
   };
-
-  // Hasil eksperimen notebook (implementasi from scratch, rata-rata 5 kali pengulangan pada 5.495 transaksi x 81 item)
-  const BENCHMARK_DATA = [
-    { ms: 0.001, itemsets: 763, apriori: 0.29517, fpgrowth: 0.03117, eclat: 0.00465 },
-    { ms: 0.002, itemsets: 430, apriori: 0.20093, fpgrowth: 0.03253, eclat: 0.00365 },
-    { ms: 0.003, itemsets: 283, apriori: 0.13124, fpgrowth: 0.02926, eclat: 0.00343 },
-    { ms: 0.005, itemsets: 179, apriori: 0.10006, fpgrowth: 0.03005, eclat: 0.00324 },
-    { ms: 0.010, itemsets: 99,  apriori: 0.07231, fpgrowth: 0.03028, eclat: 0.00456 },
-    { ms: 0.020, itemsets: 48,  apriori: 0.04146, fpgrowth: 0.02876, eclat: 0.00229 },
-    { ms: 0.050, itemsets: 24,  apriori: 0.02747, fpgrowth: 0.02749, eclat: 0.00208 },
-  ];
 
   function getCategory(item) {
     for (const [key, set] of Object.entries(CATEGORY_MAP)) {
@@ -58,7 +50,14 @@
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
       if (ch === '"') {
-        inQuotes = !inQuotes;
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else if (inQuotes || cur === "") {
+          inQuotes = !inQuotes;
+        } else {
+          cur += ch;
+        }
       } else if (ch === "," && !inQuotes) {
         result.push(cur);
         cur = "";
@@ -93,9 +92,9 @@
       if (
         row.antecedents &&
         row.consequents &&
-        !Number.isNaN(support) &&
-        !Number.isNaN(confidence) &&
-        !Number.isNaN(lift)
+        Number.isFinite(support) &&
+        Number.isFinite(confidence) &&
+        Number.isFinite(lift)
       ) {
         out.push({
           antecedents: row.antecedents,
@@ -109,8 +108,70 @@
     return out;
   }
 
+  function parseBenchmarkCSV(text) {
+    const lines = text.trim().split(/\r?\n/);
+    if (lines.length < 2) return [];
+    const headers = splitCSVLine(lines[0]).map((h) => h.trim());
+    const required = ["min_support", "itemsets", "apriori", "fpgrowth", "eclat"];
+    if (!required.every((col) => headers.includes(col))) {
+      return null;
+    }
+
+    const out = [];
+    for (let i = 1; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+      const cols = splitCSVLine(lines[i]);
+      const row = {};
+      headers.forEach((h, idx) => {
+        row[h] = (cols[idx] || "").trim();
+      });
+      const min_support = parseFloat(row.min_support);
+      const itemsets = parseInt(row.itemsets, 10);
+      const apriori = parseFloat(row.apriori);
+      const fpgrowth = parseFloat(row.fpgrowth);
+      const eclat = parseFloat(row.eclat);
+      if (
+        Number.isFinite(min_support) &&
+        Number.isFinite(itemsets) &&
+        Number.isFinite(apriori) &&
+        Number.isFinite(fpgrowth) &&
+        Number.isFinite(eclat)
+      ) {
+        out.push({ min_support, itemsets, apriori, fpgrowth, eclat });
+      }
+    }
+    return out;
+  }
+
+  // Split on ", " outside double quotes; items containing commas must be inner-quoted per RFC 4180.
   function parseItemSet(str) {
-    return str.split(",").map((s) => s.trim()).filter(Boolean);
+    const raw = String(str || "");
+    const items = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === '"') {
+        if (inQuotes && raw[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else if (inQuotes || cur.trim() === "") {
+          if (!inQuotes) cur = "";
+          inQuotes = !inQuotes;
+        } else {
+          cur += ch;
+        }
+      } else if (ch === "," && !inQuotes) {
+        const trimmed = cur.trim();
+        if (trimmed) items.push(trimmed);
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    const last = cur.trim();
+    if (last) items.push(last);
+    return items;
   }
 
   function escapeHTML(str) {
@@ -121,7 +182,7 @@
       .replace(/"/g, "&quot;");
   }
 
-  // Implementasi recommend() dari notebook Sel 39
+  // Samakan logika recommend() dengan fungsi rekomendasi di notebook.
   function recommend(itemsInCart, topK = 5, minLift = 1.0) {
     const cartSet = new Set(itemsInCart);
     if (cartSet.size === 0) return [];
@@ -161,28 +222,50 @@
   }
 
   function computeBundling(limit = 10) {
-    const pairs = rules
-      .filter(
-        (r) =>
-          parseItemSet(r.antecedents).length === 1 &&
-          parseItemSet(r.consequents).length === 1 &&
-          r.lift > 1.0
-      )
-      .sort((a, b) => b.lift - a.lift);
+    const pairs = [];
+    for (const r of rules) {
+      const ante = parseItemSet(r.antecedents);
+      const cons = parseItemSet(r.consequents);
+      if (
+        ante.length === 1 &&
+        cons.length === 1 &&
+        ante[0] !== cons[0] &&
+        r.lift > 1.0 &&
+        r.confidence >= 0.2
+      ) {
+        pairs.push({
+          anteItem: ante[0],
+          consItem: cons[0],
+          support: r.support,
+          confidence: r.confidence,
+          lift: r.lift,
+        });
+      }
+    }
+
+    pairs.sort(
+      (a, b) =>
+        b.lift - a.lift ||
+        b.confidence - a.confidence ||
+        b.support - a.support ||
+        a.anteItem.localeCompare(b.anteItem) ||
+        a.consItem.localeCompare(b.consItem)
+    );
 
     const seen = new Set();
     const out = [];
-    for (const r of pairs) {
-      const sorted = [r.antecedents, r.consequents].sort();
+    for (const p of pairs) {
+      const sorted = [p.anteItem, p.consItem].sort();
       const key = sorted.join(" + ");
       if (!seen.has(key)) {
         seen.add(key);
         out.push({
           pair: key,
           items: sorted,
-          support: r.support,
-          confidence: r.confidence,
-          lift: r.lift,
+          triggerItem: p.anteItem,
+          support: p.support,
+          confidence: p.confidence,
+          lift: p.lift,
         });
         if (out.length >= limit) break;
       }
@@ -190,7 +273,84 @@
     return out;
   }
 
-  function loadRules(data, sourceLabel) {
+  function updateFilterRanges(isCustom) {
+    const filterConfEl = document.getElementById("filterConf");
+    const filterLiftEl = document.getElementById("filterLift");
+    const recMinLiftEl = document.getElementById("recMinLift");
+
+    if (rules.length === 0) {
+      filterConfEl.min = "0.00";
+      filterConfEl.max = "1.00";
+      filterConfEl.value = "0.00";
+      filterLiftEl.min = "0.0";
+      filterLiftEl.max = "5.0";
+      filterLiftEl.value = "0.0";
+      recMinLiftEl.min = "0";
+      recMinLiftEl.max = "5";
+      recMinLiftEl.value = "1.0";
+      return;
+    }
+
+    let minConf = Infinity;
+    let maxConf = -Infinity;
+    let minLift = Infinity;
+    let maxLift = -Infinity;
+    for (const r of rules) {
+      if (Number.isFinite(r.confidence)) {
+        if (r.confidence < minConf) minConf = r.confidence;
+        if (r.confidence > maxConf) maxConf = r.confidence;
+      }
+      if (Number.isFinite(r.lift)) {
+        if (r.lift < minLift) minLift = r.lift;
+        if (r.lift > maxLift) maxLift = r.lift;
+      }
+    }
+
+    // Step-aligned bounds ensure (max - min) / step stays an integer so sliders reach max cleanly.
+    const confMin = Math.max(0, Math.min(0.1, Math.floor(minConf * 20) / 20));
+    const confMax = Math.min(1, Math.max(confMin + 0.05, Math.ceil(maxConf * 20) / 20));
+    filterConfEl.min = confMin.toFixed(2);
+    filterConfEl.max = confMax.toFixed(2);
+
+    if (isCustom) {
+      filterConfEl.value = confMin.toFixed(2);
+    } else {
+      const curConf = parseFloat(filterConfEl.value);
+      const clampedConf = Number.isNaN(curConf)
+        ? confMin
+        : Math.min(confMax, Math.max(confMin, curConf));
+      filterConfEl.value = clampedConf.toFixed(2);
+    }
+
+    const liftMin = Math.min(0, Math.floor(minLift * 10) / 10);
+    const liftMax = Math.max(liftMin + 0.5, Math.ceil(maxLift * 10) / 10);
+    filterLiftEl.min = liftMin.toFixed(1);
+    filterLiftEl.max = liftMax.toFixed(1);
+
+    if (isCustom) {
+      const nextLift = maxLift < 1.0 ? liftMin : Math.min(liftMax, 1.0);
+      filterLiftEl.value = nextLift.toFixed(1);
+    } else {
+      const curLift = parseFloat(filterLiftEl.value);
+      let nextLift = Number.isNaN(curLift) ? 1.0 : Math.min(liftMax, Math.max(liftMin, curLift));
+      if (maxLift < 1.0 && nextLift > maxLift) nextLift = liftMin;
+      filterLiftEl.value = nextLift.toFixed(1);
+    }
+
+    const recMax = Math.max(5, Math.ceil(maxLift * 10) / 10);
+    recMinLiftEl.max = String(recMax);
+    if (isCustom) {
+      recMinLiftEl.value = maxLift < 1.0 ? "0.0" : "1.0";
+    } else {
+      const curRec = parseFloat(recMinLiftEl.value);
+      if (Number.isNaN(curRec) || curRec > recMax) {
+        recMinLiftEl.value = maxLift < 1.0 ? "0.0" : "1.0";
+      }
+    }
+  }
+
+  function loadRules(data, sourceLabel, options = {}) {
+    const isCustom = Boolean(options.isCustom);
     rules = data.slice().sort((a, b) => b.lift - a.lift);
 
     const itemSet = new Set();
@@ -211,6 +371,74 @@
     document.getElementById("kpiTopRule").textContent = top
       ? `${top.antecedents} -> ${top.consequents}`
       : "Belum ada aturan";
+
+    updateFilterRanges(isCustom);
+
+    const presetBar = document.querySelector(".preset-bar");
+    let visiblePresets = 0;
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      const items = btn.dataset.preset.split(",").map((s) => s.trim()).filter(Boolean);
+      const ok = items.length > 0 && items.every((item) => itemSet.has(item));
+      btn.hidden = !ok;
+      if (ok) visiblePresets++;
+    });
+    if (presetBar) presetBar.hidden = visiblePresets === 0;
+
+    const categoryBar = document.getElementById("categoryBar");
+    let visibleSpecificCats = 0;
+    document.querySelectorAll(".cat-btn").forEach((btn) => {
+      const cat = btn.dataset.cat;
+      if (cat === "all") {
+        btn.hidden = false;
+        return;
+      }
+      const hasItems = allItems.some((item) => getCategory(item) === cat);
+      btn.hidden = !hasItems;
+      if (hasItems) visibleSpecificCats++;
+    });
+    if (categoryBar) categoryBar.hidden = visibleSpecificCats === 0;
+    if (activeCategory !== "all" && !allItems.some((item) => getCategory(item) === activeCategory)) {
+      activeCategory = "all";
+    }
+    updateCategoryButtons();
+
+    const fmtDec = (val, digits) => Number(val).toFixed(digits).replace(".", ",");
+    const rulesMeta = window.EMBEDDED_RULES_META || null;
+    const benchMeta = window.EMBEDDED_BENCHMARK_META || null;
+    const rulesSubtitle = document.getElementById("rulesSubtitle");
+    const footerMeta = document.getElementById("footerMeta");
+
+    if (rules.length === 0) {
+      rulesSubtitle.textContent = `Tidak ada aturan yang dimuat dari ${sourceLabel}.`;
+    } else {
+      let obsMinSupp = Infinity;
+      let obsMinConf = Infinity;
+      for (const r of rules) {
+        if (Number.isFinite(r.support) && r.support < obsMinSupp) obsMinSupp = r.support;
+        if (Number.isFinite(r.confidence) && r.confidence < obsMinConf) obsMinConf = r.confidence;
+      }
+      const minSupp = isCustom ? obsMinSupp : (rulesMeta?.min_support ?? obsMinSupp);
+      const minConf = isCustom ? obsMinConf : (rulesMeta?.min_confidence ?? obsMinConf);
+      const scopeLabel = isCustom ? sourceLabel : "hasil mining toko roti";
+      rulesSubtitle.textContent =
+        `Seluruh aturan dari ${scopeLabel} (support \u2265 ${fmtDec(minSupp, 3)} dan confidence \u2265 ${fmtDec(minConf, 2)}).`;
+    }
+
+    if (isCustom) {
+      footerMeta.textContent =
+        `Dataset kustom (${sourceLabel}) \u00b7 ${rules.length.toLocaleString("id-ID")} aturan`;
+    } else {
+      const nMulti = rulesMeta?.n_transactions_multi ?? benchMeta?.n_transactions ?? 5495;
+      footerMeta.textContent =
+        `Bread Basket Bakery \u00b7 ${Number(nMulti).toLocaleString("id-ID")} transaksi multi-item`;
+    }
+
+    document.getElementById("itemSearch").placeholder = isCustom
+      ? "Ketik nama item yang dicari"
+      : "Ketik nama menu, mis. Sandwich atau Cake";
+    document.getElementById("ruleSearch").placeholder = isCustom
+      ? "Ketik nama item (membeli atau rekomendasi)"
+      : "Ketik nama menu, mis. Tea atau Cookies";
 
     syncCartViews();
     renderBundling();
@@ -263,7 +491,10 @@
     for (const item of cart) {
       const tag = document.createElement("span");
       tag.className = "cart-tag";
-      tag.textContent = item;
+
+      const label = document.createElement("span");
+      label.className = "cart-tag-label";
+      label.textContent = item;
 
       const rm = document.createElement("button");
       rm.type = "button";
@@ -274,6 +505,7 @@
         syncCartViews();
       });
 
+      tag.appendChild(label);
       tag.appendChild(rm);
       box.appendChild(tag);
     }
@@ -300,10 +532,14 @@
     subline.textContent = `${recs.length} saran pendamping untuk pesanan ini`;
 
     if (recs.length === 0) {
+      const hasBakeryPopular = allItems.includes("Coffee") || allItems.includes("Bread");
+      const emptyHint = hasBakeryPopular
+        ? "Menu yang sangat populer (seperti Coffee atau Bread) jarang memiliki asosiasi positif sebagai pesanan tunggal. Tambahkan menu lain atau turunkan batas Min. lift."
+        : "Item yang sering muncul secara individual jarang memiliki asosiasi positif sebagai pesanan tunggal. Tambahkan item lain atau turunkan batas Min. lift.";
       container.innerHTML = `
         <div class="empty-block">
           <p class="empty-title">Tidak ada saran dengan lift &ge; ${safeMinLift.toFixed(1)}</p>
-          <p class="muted">Menu yang sangat populer (seperti Coffee atau Bread) jarang memiliki asosiasi positif sebagai pesanan tunggal. Tambahkan menu lain atau turunkan batas Min. lift.</p>
+          <p class="muted">${emptyHint}</p>
         </div>`;
       return;
     }
@@ -314,11 +550,20 @@
       row.className = "rec-row";
 
       const pct = Math.min(100, r.confidence * 100);
+      const isNegLift = r.lift < 1.0;
+      const liftClass = isNegLift ? "tag-lift tag-lift-neg" : "tag-lift";
+      const liftTitle = isNegLift
+        ? "Asosiasi negatif (lift di bawah 1)"
+        : "Asosiasi positif (lift minimal 1)";
+      const liftBadgeText = isNegLift
+        ? `${r.lift.toFixed(2)}\u00d7 lift (negatif)`
+        : `${r.lift.toFixed(2)}\u00d7 lift`;
+
       row.innerHTML = `
         <div class="rec-row-top">
           <span class="rec-title">${escapeHTML(r.rekomendasi)}</span>
           <div class="rec-actions">
-            <span class="tag-lift">${r.lift.toFixed(2)}× lift</span>
+            <span class="${liftClass}" title="${liftTitle}">${liftBadgeText}</span>
             <button class="btn-add-rec" type="button">+ Tambah</button>
           </div>
         </div>
@@ -351,7 +596,7 @@
     list.innerHTML = "";
 
     if (bundles.length === 0) {
-      list.innerHTML = '<p class="muted">Tidak ada kandidat bundling dengan lift &gt; 1.</p>';
+      list.innerHTML = '<p class="muted">Tidak ada kandidat bundling 1-ke-1 dengan lift &gt; 1 dan confidence &ge; 20%.</p>';
       return;
     }
 
@@ -372,7 +617,12 @@
 
       btn.addEventListener("click", () => {
         cart.clear();
-        cart.add(b.items[0]);
+        cart.add(b.triggerItem);
+        const recMinLiftEl = document.getElementById("recMinLift");
+        const curMinLift = parseFloat(recMinLiftEl.value);
+        if (Number.isNaN(curMinLift) || curMinLift > b.lift) {
+          recMinLiftEl.value = "1.0";
+        }
         activeCategory = "all";
         updateCategoryButtons();
         syncCartViews();
@@ -425,21 +675,70 @@
       .join("");
   }
 
+  function loadBenchmark(data, meta = null, sourceLabel = "") {
+    benchmarkData = data
+      .map((row) => ({
+        min_support: Number(row.min_support ?? row.ms),
+        itemsets: Number(row.itemsets),
+        apriori: Number(row.apriori),
+        fpgrowth: Number(row.fpgrowth),
+        eclat: Number(row.eclat),
+      }))
+      .filter(
+        (row) =>
+          Number.isFinite(row.min_support) &&
+          Number.isFinite(row.itemsets) &&
+          Number.isFinite(row.apriori) &&
+          Number.isFinite(row.fpgrowth) &&
+          Number.isFinite(row.eclat)
+      )
+      .sort((a, b) => a.min_support - b.min_support);
+
+    benchmarkMeta = meta;
+    benchmarkSource = sourceLabel;
+    renderBenchmark();
+  }
+
   function renderBenchmark() {
+    const desc = document.getElementById("benchmarkDesc");
     const visual = document.getElementById("benchmarkVisual");
     const tbody = document.getElementById("benchmarkBody");
+    const summary = document.getElementById("benchSummary");
+
+    if (benchmarkData.length === 0) {
+      desc.textContent = "Data benchmark belum tersedia. Jalankan sel ekspor di notebook atau muat file benchmark_results.csv.";
+      visual.innerHTML = '<p class="muted">Belum ada data benchmark untuk ditampilkan.</p>';
+      tbody.innerHTML = '<tr><td colspan="6" class="muted">Data benchmark tidak dapat dimuat.</td></tr>';
+      summary.innerHTML = "";
+      return;
+    }
+
+    if (benchmarkMeta) {
+      const trxFmt = Number(benchmarkMeta.n_transactions).toLocaleString("id-ID");
+      const itemFmt = Number(benchmarkMeta.n_items).toLocaleString("id-ID");
+      const identikNote = benchmarkMeta.identical_all
+        ? "Frequent itemset dan jumlah aturan ketiga algoritma 100% identik."
+        : "Hasil frequent itemset perlu diverifikasi pada notebook.";
+      const srcNote = benchmarkSource ? ` (sumber: ${benchmarkSource})` : "";
+      desc.textContent = `Implementasi Python murni tanpa library mining, rata-rata ${benchmarkMeta.repeat} kali pengujian pada ${trxFmt} transaksi multi-item × ${itemFmt} produk. ${identikNote}${srcNote}`;
+    } else {
+      const srcNote = benchmarkSource ? ` dari ${benchmarkSource}` : "";
+      desc.textContent = `Hasil pengujian ${benchmarkData.length} variasi nilai min_support${srcNote}.`;
+    }
+
     const maxTime = Math.max(
-      ...BENCHMARK_DATA.flatMap((d) => [d.apriori, d.fpgrowth, d.eclat])
+      ...benchmarkData.flatMap((d) => [d.apriori, d.fpgrowth, d.eclat]),
+      1e-9
     );
     const wins = { Apriori: 0, "FP-Growth": 0, ECLAT: 0 };
 
-    visual.innerHTML = BENCHMARK_DATA.map((row) => {
+    visual.innerHTML = benchmarkData.map((row) => {
       const wAp = ((row.apriori / maxTime) * 100).toFixed(1);
       const wFp = ((row.fpgrowth / maxTime) * 100).toFixed(1);
       const wEc = ((row.eclat / maxTime) * 100).toFixed(1);
       return `
         <div class="bench-group">
-          <div class="bench-ms">supp ${row.ms.toFixed(3)}</div>
+          <div class="bench-ms">supp ${row.min_support.toFixed(3)}</div>
           <div class="bench-bars">
             <div class="bench-bar-line">
               <div class="bench-track"><div class="bench-fill apriori" style="width:${wAp}%"></div></div>
@@ -457,7 +756,7 @@
         </div>`;
     }).join("");
 
-    tbody.innerHTML = BENCHMARK_DATA.map((row) => {
+    tbody.innerHTML = benchmarkData.map((row) => {
       const minVal = Math.min(row.apriori, row.fpgrowth, row.eclat);
       const winner =
         row.eclat === minVal ? "ECLAT" : row.apriori === minVal ? "Apriori" : "FP-Growth";
@@ -465,7 +764,7 @@
 
       return `
         <tr>
-          <td class="num">${row.ms.toFixed(3)}</td>
+          <td class="num">${row.min_support.toFixed(3)}</td>
           <td class="num">${row.itemsets}</td>
           <td class="num ${winner === "Apriori" ? "best-time" : ""}">${row.apriori.toFixed(5)}</td>
           <td class="num ${winner === "FP-Growth" ? "best-time" : ""}">${row.fpgrowth.toFixed(5)}</td>
@@ -474,11 +773,28 @@
         </tr>`;
     }).join("");
 
-    document.getElementById("benchSummary").innerHTML = `
+    const algoStats = [
+      { name: "Apriori", key: "apriori" },
+      { name: "FP-Growth", key: "fpgrowth" },
+      { name: "ECLAT", key: "eclat" },
+    ].map((a) => ({
+      ...a,
+      wins: wins[a.name],
+      avg: benchmarkData.reduce((acc, r) => acc + r[a.key], 0) / benchmarkData.length,
+    }));
+    algoStats.sort((a, b) => b.wins - a.wins || a.avg - b.avg);
+
+    const [fastest, second, slowest] = algoStats;
+    const lowRow = benchmarkData[0];
+    const ratioFastest = lowRow[fastest.key] > 0 ? lowRow[slowest.key] / lowRow[fastest.key] : 0;
+    const ratioSecond = lowRow[second.key] > 0 ? lowRow[slowest.key] / lowRow[second.key] : 0;
+
+    summary.innerHTML = `
       <strong>Ringkasan eksperimen (from scratch):</strong>
-      ECLAT tercepat pada <strong>${wins.ECLAT} dari ${BENCHMARK_DATA.length}</strong> nilai <code class="mono">min_support</code>,
-      diikuti FP-Growth (hingga ~9,5× lebih cepat dari Apriori pada <code class="mono">min_support=0.001</code>),
-      sementara Apriori paling lambat karena pemindaian transaksi berulang di tiap level kandidat.
+      ${escapeHTML(fastest.name)} tercepat pada <strong>${fastest.wins} dari ${benchmarkData.length}</strong> nilai <code class="mono">min_support</code>
+      (rata-rata <code class="mono">${fastest.avg.toFixed(5)}s</code>, hingga ~${ratioFastest.toFixed(1).replace(".", ",")}× lebih cepat dari ${escapeHTML(slowest.name)} pada <code class="mono">min_support=${lowRow.min_support.toFixed(3)}</code>),
+      diikuti ${escapeHTML(second.name)} (rata-rata <code class="mono">${second.avg.toFixed(5)}s</code>, ~${ratioSecond.toFixed(1).replace(".", ",")}× lebih cepat dari ${escapeHTML(slowest.name)}),
+      sementara ${escapeHTML(slowest.name)} paling lambat (rata-rata <code class="mono">${slowest.avg.toFixed(5)}s</code>).
     `;
   }
 
@@ -514,12 +830,18 @@
   tabButtons.forEach((btn, idx) => {
     btn.addEventListener("click", () => activateTab(btn.dataset.tab));
     btn.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      let nextIdx = null;
+      if (e.key === "ArrowRight") {
+        nextIdx = (idx + 1) % tabButtons.length;
+      } else if (e.key === "ArrowLeft") {
+        nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+      } else if (e.key === "Home") {
+        nextIdx = 0;
+      } else if (e.key === "End") {
+        nextIdx = tabButtons.length - 1;
+      }
+      if (nextIdx !== null) {
         e.preventDefault();
-        const nextIdx =
-          e.key === "ArrowRight"
-            ? (idx + 1) % tabButtons.length
-            : (idx - 1 + tabButtons.length) % tabButtons.length;
         tabButtons[nextIdx].focus();
         activateTab(tabButtons[nextIdx].dataset.tab);
       }
@@ -558,25 +880,42 @@
   });
 
   document.getElementById("csvUpload").addEventListener("change", (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files && e.target.files[0];
     if (!file) return;
+    // Reset immediately after capturing the File reference so re-uploading the same filename fires change.
+    e.target.value = "";
     const reader = new FileReader();
     reader.onload = () => {
-      const parsed = parseCSV(reader.result);
-      if (parsed === null) {
-        showStatus(
-          "Format CSV tidak valid. Pastikan memiliki kolom: antecedents, consequents, support, confidence, lift.",
-          "error"
-        );
+      const parsedRules = parseCSV(reader.result);
+      if (parsedRules !== null) {
+        if (parsedRules.length === 0) {
+          showStatus("File CSV tidak memuat baris aturan yang valid.", "error");
+          return;
+        }
+        cart.clear();
+        activeCategory = "all";
+        updateCategoryButtons();
+        loadRules(parsedRules, file.name, { isCustom: true });
+        showStatus(`Berhasil memuat ${parsedRules.length} aturan dari ${file.name}.`, "success");
         return;
       }
-      if (parsed.length === 0) {
-        showStatus("File CSV tidak memuat baris aturan yang valid.", "error");
+
+      const parsedBench = parseBenchmarkCSV(reader.result);
+      if (parsedBench !== null) {
+        if (parsedBench.length === 0) {
+          showStatus("File CSV tidak memuat baris benchmark yang valid.", "error");
+          return;
+        }
+        loadBenchmark(parsedBench, null, file.name);
+        activateTab("benchmark");
+        showStatus(`Berhasil memuat ${parsedBench.length} baris benchmark dari ${file.name}.`, "success");
         return;
       }
-      cart.clear();
-      loadRules(parsed, file.name);
-      showStatus(`Berhasil memuat ${parsed.length} aturan dari ${file.name}.`, "success");
+
+      showStatus(
+        "Format CSV tidak dikenali. Gunakan association_rules.csv (antecedents, consequents, support, confidence, lift) atau benchmark_results.csv (min_support, itemsets, apriori, fpgrowth, eclat).",
+        "error"
+      );
     };
     reader.onerror = () => {
       showStatus("Gagal membaca file CSV. Silakan coba lagi.", "error");
@@ -584,24 +923,63 @@
     reader.readAsText(file);
   });
 
-  // Boot
-  renderBenchmark();
+  // Load exported CSVs over HTTP, or use data.js directly on file:// to avoid CORS errors.
   clearStatus();
-  fetch("../association_rules.csv")
-    .then((res) => {
-      if (!res.ok) throw new Error("HTTP error");
-      return res.text();
-    })
-    .then((text) => {
-      const parsed = parseCSV(text);
-      if (!parsed || parsed.length === 0) throw new Error("Empty CSV");
-      loadRules(parsed, "association_rules.csv");
-    })
-    .catch(() => {
-      if (Array.isArray(window.EMBEDDED_RULES)) {
-        loadRules(window.EMBEDDED_RULES, "association_rules.csv (lokal)");
-      } else {
-        showStatus("Data aturan asosiasi tidak dapat dimuat.", "error");
-      }
-    });
+  const isFileProtocol = window.location.protocol === "file:";
+
+  if (isFileProtocol && Array.isArray(window.EMBEDDED_RULES)) {
+    loadRules(window.EMBEDDED_RULES, "association_rules.csv (lokal)");
+  } else {
+    fetch("../association_rules.csv")
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP error");
+        return res.text();
+      })
+      .then((text) => {
+        const parsed = parseCSV(text);
+        if (!parsed || parsed.length === 0) throw new Error("Empty CSV");
+        loadRules(parsed, "association_rules.csv");
+      })
+      .catch(() => {
+        if (Array.isArray(window.EMBEDDED_RULES)) {
+          loadRules(window.EMBEDDED_RULES, "association_rules.csv (lokal)");
+        } else {
+          showStatus("Data aturan asosiasi tidak dapat dimuat.", "error");
+        }
+      });
+  }
+
+  if (
+    isFileProtocol &&
+    Array.isArray(window.EMBEDDED_BENCHMARK) &&
+    window.EMBEDDED_BENCHMARK.length > 0
+  ) {
+    loadBenchmark(
+      window.EMBEDDED_BENCHMARK,
+      window.EMBEDDED_BENCHMARK_META || null,
+      "benchmark_results.csv (lokal)"
+    );
+  } else {
+    fetch("../benchmark_results.csv")
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP error");
+        return res.text();
+      })
+      .then((text) => {
+        const parsed = parseBenchmarkCSV(text);
+        if (!parsed || parsed.length === 0) throw new Error("Empty benchmark CSV");
+        loadBenchmark(parsed, window.EMBEDDED_BENCHMARK_META || null, "benchmark_results.csv");
+      })
+      .catch(() => {
+        if (Array.isArray(window.EMBEDDED_BENCHMARK) && window.EMBEDDED_BENCHMARK.length > 0) {
+          loadBenchmark(
+            window.EMBEDDED_BENCHMARK,
+            window.EMBEDDED_BENCHMARK_META || null,
+            "benchmark_results.csv (lokal)"
+          );
+        } else {
+          renderBenchmark();
+        }
+      });
+  }
 })();

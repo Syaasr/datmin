@@ -33,7 +33,7 @@
 
       <div class="masthead-actions">
         <span class="source-tag" id="kpiSource">Memuat data...</span>
-        <label class="btn btn-header" for="csvUpload" tabindex="0">
+        <label class="btn btn-header" for="csvUpload" role="button" tabindex="0">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 11V3M8 3L5 6M8 3L11 6M2.5 12.5H13.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -177,7 +177,7 @@
         <div class="panel-header">
           <div>
             <h2>Rekomendasi paket bundling etalase</h2>
-            <p class="muted">10 pasangan menu 1-ke-1 dengan asosiasi terkuat (lift &gt; 1). Klik salah satu paket untuk langsung mencobanya di simulasi kasir.</p>
+            <p class="muted" id="bundlingSubtitle">10 pasangan menu 1-ke-1 dengan asosiasi terkuat (lift &gt; 1, confidence &ge; 20%). Klik salah satu paket untuk langsung mencobanya di simulasi kasir.</p>
           </div>
         </div>
         <div id="bundlingList" class="bundling-list">
@@ -192,7 +192,7 @@
         <div class="panel-header">
           <div>
             <h2>Daftar aturan asosiasi menu</h2>
-            <p class="muted">Seluruh aturan dari hasil mining toko roti (support &ge; 0,005 dan confidence &ge; 0,10).</p>
+            <p class="muted" id="rulesSubtitle">Seluruh aturan dari hasil mining toko roti (support &ge; 0,005 dan confidence &ge; 0,10).</p>
           </div>
           <span class="count-tag mono" id="rulesCountLabel">Memuat...</span>
         </div>
@@ -249,7 +249,7 @@
         <div class="panel-header">
           <div>
             <h2>Perbandingan waktu eksekusi: Apriori, FP-Growth &amp; ECLAT (From Scratch)</h2>
-            <p class="muted">Implementasi Python murni tanpa library mining, rata-rata 5 kali pengujian pada 5.495 transaksi multi-item &times; 81 produk. Frequent itemset dan jumlah aturan ketiga algoritma 100% identik.</p>
+            <p class="muted" id="benchmarkDesc">Memuat data benchmark dari notebook...</p>
           </div>
           <div class="legend-row" aria-label="Legenda algoritma">
             <span class="legend-item"><i class="swatch swatch-apriori"></i>Apriori</span>
@@ -272,7 +272,9 @@
                 <th>Tercepat</th>
               </tr>
             </thead>
-            <tbody id="benchmarkBody"></tbody>
+            <tbody id="benchmarkBody">
+              <tr><td colspan="6" class="muted">Memuat data benchmark...</td></tr>
+            </tbody>
           </table>
         </div>
 
@@ -283,7 +285,7 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>Bread Basket Bakery &middot; 5.495 transaksi multi-item</span>
+      <span id="footerMeta">Bread Basket Bakery &middot; 5.495 transaksi multi-item</span>
       <span>Market Basket Analysis (Apriori, FP-Growth, ECLAT)</span>
     </div>
   </footer>

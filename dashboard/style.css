@@ -38,7 +38,7 @@
   --color-fg: oklch(0.23 0.025 48);
   --color-muted: oklch(0.45 0.024 55);
   --color-border: oklch(0.86 0.020 72);
-  --color-border-strong: oklch(0.74 0.028 65);
+  --color-border-strong: oklch(0.62 0.028 65);
 
   /* Single primary accent: caramelized crust */
   --color-accent: oklch(0.51 0.145 45);
@@ -55,7 +55,7 @@
 
   /* Benchmark bars */
   --color-bar-apriori: oklch(0.38 0.035 50);
-  --color-bar-fp: oklch(0.66 0.030 68);
+  --color-bar-fp: oklch(0.58 0.045 72);
   --color-bar-eclat: var(--color-accent);
 
   /* Motion (MOTION 1: hover/press states only) */
@@ -85,6 +85,10 @@ body {
   color: var(--color-fg);
   background-color: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .mono {
@@ -184,6 +188,8 @@ body {
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .source-tag {
@@ -194,6 +200,8 @@ body {
   border: 1px solid var(--color-espresso-border);
   padding: 8px 10px;
   border-radius: var(--radius-sm);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .btn-header {
@@ -228,6 +236,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .telemetry-cell + .telemetry-cell {
@@ -251,12 +260,17 @@ body {
   align-items: baseline;
   gap: var(--space-3);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .telemetry-rule {
   font-size: var(--text-sm);
   color: var(--color-fg);
   font-weight: 500;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Status banner */
@@ -267,6 +281,7 @@ body {
   font-size: var(--text-sm);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
+  overflow-wrap: anywhere;
 }
 
 .status-banner.is-error {
@@ -339,6 +354,7 @@ body {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: var(--space-5);
+  min-width: 0;
 }
 
 .panel-header {
@@ -348,6 +364,12 @@ body {
   gap: var(--space-4);
   margin-bottom: var(--space-4);
   flex-wrap: wrap;
+}
+
+.panel-header > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .panel-header h2,
@@ -449,6 +471,10 @@ body {
   align-items: start;
 }
 
+.recommender-grid > * {
+  min-width: 0;
+}
+
 .preset-bar {
   display: flex;
   align-items: center;
@@ -467,16 +493,20 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .preset-btn {
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   background: var(--color-surface-subtle);
   color: var(--color-fg);
   font-family: var(--font-body);
   font-size: var(--text-sm);
   padding: 6px 12px;
   min-height: 36px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -507,7 +537,7 @@ body {
 }
 
 .cat-btn {
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   color: var(--color-muted);
   font-family: var(--font-body);
@@ -521,7 +551,7 @@ body {
 
 .cat-btn:hover {
   color: var(--color-fg);
-  border-color: var(--color-border-strong);
+  border-color: var(--color-fg);
 }
 
 .cat-btn.active {
@@ -541,7 +571,7 @@ body {
 
 .item-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
   gap: 8px;
   max-height: 320px;
   overflow-y: auto;
@@ -553,16 +583,25 @@ body {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   color: var(--color-fg);
   font-family: var(--font-body);
   font-size: var(--text-sm);
   padding: 9px 11px;
   min-height: 52px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border-radius: var(--radius-md);
   cursor: pointer;
   text-align: left;
+}
+
+.item-btn > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .item-btn-cat {
@@ -601,6 +640,7 @@ body {
   border-top: 4px solid var(--color-espresso);
   border-radius: var(--radius-md);
   padding: var(--space-5);
+  min-width: 0;
 }
 
 .receipt-brand {
@@ -621,6 +661,10 @@ body {
   color: var(--color-muted);
 }
 
+.cart-section {
+  min-width: 0;
+}
+
 .cart-tray {
   min-height: 50px;
   padding: var(--space-3);
@@ -631,6 +675,8 @@ body {
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cart-tag {
@@ -642,6 +688,13 @@ body {
   font-size: var(--text-sm);
   padding: 4px 6px 4px 10px;
   border-radius: var(--radius-sm);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cart-tag-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cart-tag button {
@@ -651,6 +704,7 @@ body {
   cursor: pointer;
   min-width: 28px;
   min-height: 28px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -682,6 +736,12 @@ body {
   margin-bottom: var(--space-4);
 }
 
+.receipt-head > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .receipt-controls {
   display: flex;
   gap: var(--space-2);
@@ -690,11 +750,13 @@ body {
 .rec-list {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .rec-row {
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--color-border);
+  min-width: 0;
 }
 
 .rec-row:first-child {
@@ -712,17 +774,24 @@ body {
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-1);
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .rec-title {
   font-weight: 600;
   font-size: var(--text-base);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .rec-actions {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .tag-lift {
@@ -733,6 +802,13 @@ body {
   border-radius: var(--radius-sm);
   background: var(--color-success-soft);
   color: var(--color-success);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tag-lift-neg {
+  background: var(--color-error-soft);
+  color: var(--color-error);
 }
 
 .btn-add-rec {
@@ -765,6 +841,14 @@ body {
   font-size: var(--text-xs);
   color: var(--color-muted);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rec-meta span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .meter {
@@ -782,6 +866,8 @@ body {
 
 .empty-block {
   padding: var(--space-3) 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .empty-title {
@@ -804,7 +890,9 @@ body {
   gap: var(--space-3);
   padding: var(--space-4);
   min-height: 64px;
-  border: 1px solid var(--color-border);
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-bg);
   text-align: left;
@@ -837,6 +925,7 @@ body {
 
 .bundle-main {
   flex: 1;
+  min-width: 0;
 }
 
 .bundle-pair {
@@ -844,6 +933,7 @@ body {
   font-weight: 600;
   font-size: var(--text-base);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 
 .bundle-stats {
@@ -851,6 +941,7 @@ body {
   color: var(--color-muted);
   display: flex;
   gap: var(--space-3);
+  flex-wrap: wrap;
 }
 
 /* Tab 3: Filter & Table */
@@ -877,9 +968,15 @@ body {
 
 .filter-field input[type="range"] {
   width: 100%;
-  min-height: 36px;
+  min-height: 44px;
   accent-color: var(--color-accent);
   cursor: pointer;
+}
+
+.filter-field input[type="range"]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
 }
 
 .table-wrap {
@@ -1005,6 +1102,7 @@ tbody tr:hover {
 
 .bench-fill {
   height: 100%;
+  min-width: 3px;
   border-radius: var(--radius-sm);
 }
 
@@ -1041,6 +1139,12 @@ tbody tr:hover {
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
+}
+
+.footer-inner span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1081,12 +1185,13 @@ tbody tr:hover {
   }
   .preset-btn,
   .cat-btn,
-  .btn-add-rec {
+  .btn-add-rec,
+  .filter-field input[type="range"] {
     min-height: 44px;
   }
   .cart-tag button {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
   }
   .bench-group {
     grid-template-columns: 1fr;
